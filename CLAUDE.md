@@ -61,6 +61,9 @@ doc itself shows on the phone (tested 2026-12-09). So `img` = a data URL.
   New directors/cast are created as `{n, img: ""}`; the user adds photos in the page (it stores them inline).
   Only if the user asks for a photo: Wikipedia image → 120×120 centre/top crop, JPEG q55.
 - No poster found → use the image the user sent.
+- **Batch shortcut** (many titles with posters sent by the user, 2026-12-10): resize each to 400px
+  (`scripts/resize.py`), `upload_asset` them, store the 32-hex `opaque_id` in `img`. They show on the
+  phone only after the user opens the page once on a computer (the migration inlines them) — say so.
 - **Look at every image (Read tool) before writing it.**
 - Make the data URL with `python3 scripts/inline.py <in> poster|person` (prints base64 to a .b64 file + sha).
 - **Copying base64 by hand is error-prone** (long or repetitive strings get garbled). Write it in pieces:
