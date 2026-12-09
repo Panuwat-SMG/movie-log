@@ -57,7 +57,9 @@ files (`/_blob/<id>`) or bundled files (`covers/x.jpg`) — only `data:image/jpe
 doc itself shows on the phone (tested 2026-12-09). So `img` = a data URL.
 
 - Poster: Wikipedia summary API image of the film page → **160px wide, JPEG q55** (~10–12 KB base64).
-- People photo: Wikipedia summary image of the person → **120×120 centre/top crop, JPEG q55** (~4–5 KB).
+- **People photos: do NOT fetch them** (user's choice, 2026-12-10: too slow, Wikimedia rate-limits).
+  New directors/cast are created as `{n, img: ""}`; the user adds photos in the page (it stores them inline).
+  Only if the user asks for a photo: Wikipedia image → 120×120 centre/top crop, JPEG q55.
 - No poster found → use the image the user sent.
 - **Look at every image (Read tool) before writing it.**
 - Make the data URL with `python3 scripts/inline.py <in> poster|person` (prints base64 to a .b64 file + sha).
@@ -105,8 +107,8 @@ python3 scripts/inline.py --check <query.txt> <doc-id> <file.b64>  # verify what
 2. Fill all fields from the Wikipedia summary/extract (+ own knowledge for Thai title, country, genres, cast ≤5).
    Check whether `titles/<id>` already exists (`db_query` where `t` ==, or `db_get`).
 3. `db_query` `people` → list of existing names; compute pids for the new directors + cast.
-4. Download poster + new people photos, make inline JPEGs (`scripts/inline.py`), **look at each**.
-5. `db_write`: `people/<pid>` for new names, then `titles/<id>` (2 s gap between calls).
+4. Download the poster only, make the inline JPEG (`scripts/inline.py`), **look at it**. No people photos.
+5. `db_write`: `titles/<id>` (first poster chunk) + `people/<pid>` `{n, img: ""}` for new names in one call; then the poster chunks.
 6. Verify with `db_query` as_file: docs exist and each stored base64 matches its `.b64` file.
 7. Report in Thai: title, year, score, genres, cast added/skipped, anything missing.
 
