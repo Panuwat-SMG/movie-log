@@ -52,13 +52,24 @@ id = slug of title + year, e.g. `midsommar-2019`, `14-no-yoru-2016` (lowercase, 
 
 ## Images
 
-- Poster: Wikipedia summary API image for the film page → resize to **max 400px wide JPEG**.
-- People photos: Wikipedia summary image of the person → **max 240px wide JPEG**.
-- **Look at every image (Read tool) before uploading** — confirm it is the right film/person, not a logo or wrong page.
+**Store images inline, NOT as `/_blob/` asset ids.** The Claude mobile app cannot load uploaded
+files (`/_blob/<id>`) or bundled files (`covers/x.jpg`) — only `data:image/jpeg;base64,...` in the
+doc itself shows on the phone (tested 2026-12-09). So `img` = a data URL.
+
+- Poster: Wikipedia summary API image of the film page → **160px wide, JPEG q55** (~10–12 KB base64).
+- People photo: Wikipedia summary image of the person → **120×120 centre/top crop, JPEG q55** (~4–5 KB).
 - No poster found → use the image the user sent.
-- Upload with `upload_asset`, **max 10 files per call**. Use the returned `opaque_id` as `img`.
-- Person with no usable photo: still create the people doc only if the page needs it; otherwise skip and mention it in the report.
+- **Look at every image (Read tool) before writing it.**
+- Make the data URL with `python3 scripts/inline.py <in> poster|person` (prints base64 to a .b64 file + sha).
+- Copying base64 by hand is error-prone: after `db_write`, `db_query` with `as_file`, and compare the
+  stored base64 with the `.b64` file (`scripts/inline.py --check <query-file> <doc-id> <b64-file>`). Rewrite on mismatch.
+- Keep per-call payload modest: ~1 title + its new people per `db_write` call.
+- Optional backup: also `upload_asset` the full-size file (≤10 per call); record nothing in the DB.
+- Person with no usable photo: create `{n, img: ""}`, mention it in the report.
 - Keep downloads in the scratchpad, one fresh dir per batch; run scripts with `python3 -I`.
+
+The page also has a one-off migration: when opened where `/_blob/` loads (computer), it converts any
+remaining 32-hex `img` (titles + people) into inline data. Original asset ids are in `backup/`.
 
 ## db_write limits
 
@@ -72,7 +83,9 @@ python3 scripts/pid.py "Florence Pugh" "Ari Aster"          # pid per name (self
 python3 scripts/wiki.py search "Midsommar 2019 film"         # find page titles
 python3 scripts/wiki.py summary "Midsommar (film)"           # description/extract/thumbnail
 python3 scripts/wiki.py image "Midsommar (film)" out.raw     # download image (retries 429/5xx)
-python3 scripts/resize.py out.raw poster.jpg 400             # 240 for people
+python3 scripts/resize.py out.raw poster.jpg 400             # full-size copy (optional upload)
+python3 scripts/inline.py out.raw poster                      # -> out.poster.jpg + out.poster.b64 (data URL body)
+python3 scripts/inline.py --check <query.txt> <doc-id> <file.b64>  # verify what the DB stored
 ```
 
 ## Workflow (when the user sends a movie name or screenshot + score)
@@ -81,9 +94,9 @@ python3 scripts/resize.py out.raw poster.jpg 400             # 240 for people
 2. Fill all fields from the Wikipedia summary/extract (+ own knowledge for Thai title, country, genres, cast ≤5).
    Check whether `titles/<id>` already exists (`db_query` where `t` ==, or `db_get`).
 3. `db_query` `people` → list of existing names; compute pids for the new directors + cast.
-4. Download poster + new people photos, resize, **look at each**, `upload_asset` (≤10/call).
-5. `db_write`: `people/<pid>` for new names, then `titles/<id>` (≤50 ops/call, 2 s gap).
-6. Verify with `db_query` (title doc + people docs exist, `img` set).
+4. Download poster + new people photos, make inline JPEGs (`scripts/inline.py`), **look at each**.
+5. `db_write`: `people/<pid>` for new names, then `titles/<id>` (2 s gap between calls).
+6. Verify with `db_query` as_file: docs exist and each stored base64 matches its `.b64` file.
 7. Report in Thai: title, year, score, genres, cast added/skipped, anything missing.
 
 Do not add any title unless the user asks.
