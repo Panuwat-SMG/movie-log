@@ -61,15 +61,26 @@ doc itself shows on the phone (tested 2026-12-09). So `img` = a data URL.
 - No poster found → use the image the user sent.
 - **Look at every image (Read tool) before writing it.**
 - Make the data URL with `python3 scripts/inline.py <in> poster|person` (prints base64 to a .b64 file + sha).
-- Copying base64 by hand is error-prone: after `db_write`, `db_query` with `as_file`, and compare the
-  stored base64 with the `.b64` file (`scripts/inline.py --check <query-file> <doc-id> <b64-file>`). Rewrite on mismatch.
-- Keep per-call payload modest: ~1 title + its new people per `db_write` call.
+- **Copying base64 by hand is error-prone** (long or repetitive strings get garbled). Write it in pieces:
+  1. `db_write` set/update with `img` = `data:image/jpeg;base64,` + first ~1500 chars + `@@END@@`
+  2. for each next ~1500-char chunk: `db_str_replace` field `img`, old `@@END@@` → chunk + `@@END@@`
+     (last chunk: without the marker). Print chunks with `B=$(cat x.b64); echo "${B:0:1500}"` etc.
+  3. `db_query` as_file → `scripts/inline.py --check <file> <id> <x.b64>`; on MISMATCH run
+     `scripts/b64fix.py <file> <id> <x.b64>` and apply each pair with `db_str_replace`, then check again.
+  Person photos (~4 KB) can go in one write, then check/fix the same way.
 - Optional backup: also `upload_asset` the full-size file (≤10 per call); record nothing in the DB.
 - Person with no usable photo: create `{n, img: ""}`, mention it in the report.
 - Keep downloads in the scratchpad, one fresh dir per batch; run scripts with `python3 -I`.
 
 The page also has a one-off migration: when opened where `/_blob/` loads (computer), it converts any
 remaining 32-hex `img` (titles + people) into inline data. Original asset ids are in `backup/`.
+
+## Wikipedia fetching
+
+- `wiki.py image` uses the pageimages API thumbnail and rewrites `thumb.wikimedia.org` → `upload.wikimedia.org`
+  (only the latter is on the environment allowlist).
+- Wikimedia rate-limits this container (HTTP 429, sometimes "robot policy"). Space requests ~20–40 s apart;
+  if a person photo still fails, create `{n, img: ""}` and say so; the user can add a photo later.
 
 ## db_write limits
 

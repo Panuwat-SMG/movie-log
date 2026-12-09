@@ -3,7 +3,7 @@
 
 Usage:
   python3 scripts/wiki.py summary "Midsommar (film)"        # prints JSON: title, description, extract, thumbnail, original
-  python3 scripts/wiki.py image "Midsommar (film)" out.jpg  # downloads the best image (original, else thumbnail) to out.jpg
+  python3 scripts/wiki.py image "Midsommar (film)" out.jpg [320]  # downloads a 320px thumbnail (fallback: summary image)
   python3 scripts/wiki.py search "Midsommar 2019 film"      # prints top page titles
 """
 import json
@@ -13,7 +13,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-UA = "movie-log-helper/1.0 (personal movie log)"
+UA = "movie-log-helper/1.0 (personal non-commercial movie log) python-urllib/3"
 API = "https://en.wikipedia.org"
 
 
@@ -27,7 +27,7 @@ def fetch(url: str, retries: int = 6, accept: str = "application/json") -> bytes
         except urllib.error.HTTPError as e:
             if e.code in (429, 500, 502, 503, 504) and attempt < retries - 1:
                 ra = e.headers.get("Retry-After")
-                wait = float(ra) if ra and ra.isdigit() else delay
+                wait = min(float(ra), 30.0) if ra and ra.isdigit() else delay
                 print(f"[wiki] HTTP {e.code}, retry in {wait:.0f}s", file=sys.stderr)
                 time.sleep(wait)
                 delay = min(delay * 2, 60)
@@ -62,14 +62,30 @@ def search(q: str, n: int = 5) -> list:
 
 
 def download(url: str, out: str) -> None:
+    # thumb.wikimedia.org is not on this environment's allowlist; the same path serves from upload.wikimedia.org
+    url = url.replace("://thumb.wikimedia.org/", "://upload.wikimedia.org/").split("?")[0]
     data = fetch(url, accept="image/*")
     with open(out, "wb") as f:
         f.write(data)
 
 
-def image(title: str, out: str) -> str:
-    s = summary(title)
-    url = s["original"] or s["thumbnail"]
+def thumb(title: str, size: int = 320) -> str:
+    """Small thumbnail URL via pageimages (much lighter than the original file)."""
+    url = f"{API}/w/api.php?" + urllib.parse.urlencode(
+        {"action": "query", "prop": "pageimages", "titles": title, "pithumbsize": size,
+         "redirects": 1, "format": "json"})
+    pages = json.loads(fetch(url))["query"]["pages"]
+    for p in pages.values():
+        if p.get("thumbnail"):
+            return p["thumbnail"]["source"]
+    return ""
+
+
+def image(title: str, out: str, size: int = 320) -> str:
+    url = thumb(title, size)
+    if not url:
+        s = summary(title)
+        url = s["thumbnail"] or s["original"]
     if not url:
         raise SystemExit(f"no image for {title!r}")
     download(url, out)
@@ -83,6 +99,6 @@ if __name__ == "__main__":
     elif cmd == "search":
         print("\n".join(search(" ".join(args))))
     elif cmd == "image":
-        print(image(args[0], args[1]))
+        print(image(args[0], args[1], int(args[2]) if len(args) > 2 else 320))
     else:
         print(__doc__)
