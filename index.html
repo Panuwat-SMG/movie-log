@@ -407,7 +407,7 @@ nav.tabs button[aria-selected=true]{color:var(--red);font-weight:600}
 {
 const COVERS={};
 let dl=null, D=[], P={}, pcol=null, col=null, assets=null, sample=null, ready=false, failed=false;
-const S={tab:'lib',type:'ทั้งหมด',sort:'d',q:'',filt:null,ppl:'a'};
+const S={tab:'lib',type:'ทั้งหมด',rate:0,sort:'d',q:'',filt:null,ppl:'a'};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hash=s=>{let h=0;for(const ch of String(s))h=(h*31+ch.codePointAt(0))>>>0;return h};
@@ -446,6 +446,7 @@ function card(x){const T=tot(x);return `<button class="pc" data-id="${esc(x.id)}
 function list(){
   const q=S.q.trim().toLowerCase();
   let a=D.filter(x=>(S.type==='ทั้งหมด'||(S.type==='กำลังดู'?x.st==='w':x.ty===S.type))&&(!q||[x.t,x.th,x.c,x.y,x.note,...x.g,...x.a,...x.dr].join(' ').toLowerCase().includes(q)));
+  if(S.rate)a=a.filter(x=>Number(x.r)===S.rate);
   if(S.filt)a=a.filter(S.filt.fn);
   const by={d:(p,o)=>(o.date||'').localeCompare(p.date||'')||o.at-p.at,r:(p,o)=>o.r-p.r||o.y-p.y,yn:(p,o)=>o.y-p.y,yo:(p,o)=>p.y-o.y,t:(p,o)=>(p.th||p.t).localeCompare(o.th||o.t,'th')}[S.sort];
   return a.sort(by);
@@ -458,10 +459,12 @@ function emptyBox(){
 function vLib(){
   if(!D.length)return emptyBox();
   let a=list();
-  const W=watching(), shelf=S.type==='ทั้งหมด'&&!S.q.trim()&&!S.filt&&W.length;
+  const W=watching(), shelf=S.type==='ทั้งหมด'&&!S.rate&&!S.q.trim()&&!S.filt&&W.length;
   if(shelf)a=a.filter(x=>x.st!=='w');
+  const rcnt=Array(11).fill(0);D.forEach(x=>{if(x.r>=1&&x.r<=10)rcnt[x.r]++});
   return `<div class="chips">${['ทั้งหมด',...(W.length?['กำลังดู']:[]),...TYPES].map(t=>`<button class="chip" data-type="${t}" aria-pressed="${S.type===t}">${t==='กำลังดู'?'▶ กำลังดู <small>'+W.length+'</small>':t}</button>`).join('')}
   ${S.filt?`<button class="chip" id="clr" aria-pressed="true">${esc(S.filt.label)} ✕</button>`:''}</div>
+  <div class="chips" style="margin-top:6px"><button class="chip" data-rf="0" aria-pressed="${S.rate===0}">★ ทุกคะแนน</button>${[10,9,8,7,6,5,4,3,2,1].map(n=>`<button class="chip" data-rf="${n}" aria-pressed="${S.rate===n}">★ ${n}${rcnt[n]?' <small>'+rcnt[n]+'</small>':''}</button>`).join('')}</div>
   ${shelf?`<h2 class="sec">กำลังดู <small>${W.length} เรื่อง</small></h2><div class="shelf">${W.sort((p,o)=>(o.wat||o.at)-(p.wat||p.at)).map(card).join('')}</div><h2 class="sec">ดูจบแล้ว</h2>`:''}
   <div class="bar"><span class="cnt">${a.length} เรื่อง</span>
   <select id="sort" aria-label="เรียงลำดับ"><option value="d">ดูล่าสุด</option><option value="r">คะแนนสูงสุด</option><option value="yn">ปีฉายใหม่สุด</option><option value="yo">ปีฉายเก่าสุด</option><option value="t">ชื่อ ก-ฮ / A-Z</option></select></div>
@@ -475,7 +478,9 @@ function vCat(){
   Object.keys(yr).forEach(y=>{const d=Math.floor(y/10)*10;(dec[d]=dec[d]||[]).push(+y)});
   const ct=Object.entries(group(x=>x.c||[])).sort((a,b)=>b[1].length-a[1].length);
   const gn=Object.entries(group(x=>x.g)).sort((a,b)=>b[1].length-a[1].length);
-  return `<h2 class="sec">ตามปีที่ฉาย</h2>${Object.keys(dec).sort((a,b)=>b-a).map(d=>`<div style="margin:10px 0"><div class="cnt">ยุค ${d}s</div><div class="chips w">${dec[d].sort((a,b)=>b-a).map(y=>`<button class="chip" data-f="y" data-v="${y}">${y} <small>${yr[y].length}</small></button>`).join('')}</div></div>`).join('')}
+  const rcnt=Array(11).fill(0);D.forEach(x=>{if(x.r>=1&&x.r<=10)rcnt[x.r]++});
+  return `<h2 class="sec">ตามคะแนน (1–10)</h2><div class="chips w">${[10,9,8,7,6,5,4,3,2,1].map(n=>`<button class="chip" data-f="r" data-v="${n}">★ ${n} คะแนน <small>${rcnt[n]}</small></button>`).join('')}</div>
+  <h2 class="sec">ตามปีที่ฉาย</h2>${Object.keys(dec).sort((a,b)=>b-a).map(d=>`<div style="margin:10px 0"><div class="cnt">ยุค ${d}s</div><div class="chips w">${dec[d].sort((a,b)=>b-a).map(y=>`<button class="chip" data-f="y" data-v="${y}">${y} <small>${yr[y].length}</small></button>`).join('')}</div></div>`).join('')}
   <h2 class="sec">ตามประเทศ</h2><div class="rows">${ct.map(([c,a])=>`<button class="row" data-f="c" data-v="${esc(c)}">${flag(c)?`<span class="av fl">${flag(c)}</span>`:`<span class="av" style="background:${grad(c)}">${esc([...c].slice(0,2).join(''))}</span>`}<span class="g"><b>${esc(c)}</b><span>คะแนนเฉลี่ย ${avg(a).toFixed(1)}</span></span><span class="n">${a.length}<small>เรื่อง</small></span></button>`).join('')}</div>
   ${gn.length?`<h2 class="sec">ตามแนว</h2><div class="chips w">${gn.map(([g,a])=>`<button class="chip" data-f="g" data-v="${esc(g)}">${esc(g)} <small>${a.length}</small></button>`).join('')}</div>`:''}`;
 }
@@ -504,7 +509,7 @@ function vSt(){
   ${cs[0]?T(esc(cs[0][0]),'ประเทศที่ให้คะแนนเฉลี่ยสูงสุด'):''}
   ${ta?`<div class="tile"><div class="v" style="font-size:19px">${esc(ta[0])}</div><div class="l">นักแสดงที่ดูบ่อยสุด (${ta[1].length} เรื่อง)</div></div>`:''}
   ${td?`<div class="tile"><div class="v" style="font-size:19px">${esc(td[0])}</div><div class="l">ผู้กำกับที่ดูบ่อยสุด (${td[1].length} เรื่อง)</div></div>`:''}</div>
-  <h2 class="sec">คะแนนที่ให้</h2>${[10,9,8,7,6,5,4,3,2,1].filter(n=>cnt[n]||n>=5).map(n=>`<div class="hb"><span>${n} คะแนน</span><span class="w"><i style="width:${cnt[n]/mx*100}%"></i></span><span>${cnt[n]}</span></div>`).join('')}
+  <h2 class="sec">คะแนนที่ให้ <small>แตะเพื่อดูรายชื่อเรื่อง</small></h2>${[10,9,8,7,6,5,4,3,2,1].map(n=>`<button type="button" class="hb" data-f="r" data-v="${n}" style="width:100%;background:none;border:0;color:inherit;font:inherit;cursor:pointer;text-align:left;padding:3px 0"><span>${n} คะแนน</span><span class="w"><i style="width:${cnt[n]/mx*100}%"></i></span><span>${cnt[n]}</span></button>`).join('')}
   ${top.length?`<h2 class="sec">คะแนนสูงสุด</h2><div class="grid">${top.map(card).join('')}</div>`:''}`;
 }
 
@@ -679,7 +684,7 @@ async function save(e){
   const doc={...(old?{img:old.img,at:old.at}:{at:Date.now(),img:''}),...d};
   if(photo)doc.img=photo.id;
   const n=norm(id,doc);delete n.id;
-  try{await col.doc(id).set(n);closeSheet();toast(old?'แก้ไขแล้ว':'เพิ่มเข้าคลังแล้ว');if(!old){S.filt=null;S.type='ทั้งหมด';S.sort='d';go('lib')}}
+  try{await col.doc(id).set(n);closeSheet();toast(old?'แก้ไขแล้ว':'เพิ่มเข้าคลังแล้ว');if(!old){S.filt=null;S.rate=0;S.type='ทั้งหมด';S.sort='d';go('lib')}}
   catch(err){$('#ferr').textContent='บันทึกไม่สำเร็จ ลองใหม่อีกครั้งครับ'}
 }
 async function patch(id,f){const x=D.find(y=>y.id===id);if(!x)return;const n={...x,...f};delete n.id;try{await col.doc(id).set(n)}catch(e){toast('บันทึกไม่สำเร็จ')}}
@@ -709,12 +714,13 @@ document.addEventListener('click',async e=>{
   if(ds.close!==undefined)return closeSheet();
   if(ds.t)return go(ds.t);
   if(ds.type){S.type=ds.type;return render()}
+  if(ds.rf!==undefined){const v=+ds.rf;S.rate=(S.rate===v&&v!==0)?0:v;return render()}
   if(ds.ppl){S.ppl=ds.ppl;return render()}
   if(t.id==='clr'){S.filt=null;return render()}
   if(t.id==='add')return col?addSheet():toast('ยังเชื่อมต่อไม่เสร็จ รอสักครู่ครับ');
   if(t.id==='aigo')return aiFill();
   if(ds.who)return who(ds.who,ds.k);
-  if(ds.f){const f=ds.f,v=ds.v;S.filt={label:(f==='y'?'ปี ':f==='c'?'ประเทศ ':'แนว ')+v,fn:f==='g'?x=>x.g.includes(v):x=>String(x[f])===v};S.type='ทั้งหมด';closeSheet();return go('lib')}
+  if(ds.f){const f=ds.f,v=ds.v;if(f==='r'){S.rate=+v;S.filt=null;S.type='ทั้งหมด';closeSheet();return go('lib')}S.filt={label:(f==='y'?'ปี ':f==='c'?'ประเทศ ':'แนว ')+v,fn:f==='g'?x=>x.g.includes(v):x=>String(x[f])===v};S.type='ทั้งหมด';closeSheet();return go('lib')}
   if(ds.rate&&open&&open.id)return patch(open.id,{r:+ds.rate});
   if(ds.fr){$('#fm [name=r]').value=ds.fr;t.parentNode.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===t));return}
   if(ds.pe&&open&&open.id){const x=D.find(y=>y.id===open.id);if(!x)return;let s=x.pg.s,ep=x.pg.e+(+ds.pe);const cur=x.sn[s-1];
