@@ -57,8 +57,25 @@ main{max-width:1240px;margin:0 auto;padding:16px max(4vw,16px) 96px}
 .bar{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 0}
 .bar select{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 10px;font-size:15px}
 .cnt{color:var(--mut);font-size:14px}
+.bar-r{display:flex;align-items:center;gap:6px}
+.cols{display:inline-flex;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:2px;gap:2px;min-height:40px}
+.cols button{min-width:28px;height:34px;border:0;border-radius:8px;background:none;color:var(--mut);font:700 13px/1 Kanit,sans-serif;cursor:pointer;padding:0 6px}
+.cols button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-@media(min-width:640px){.grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}}
+.grid.c2{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.grid.c3{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.grid.c4{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.grid.c5{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.grid.c4 .cv,.grid.c5 .cv{border-radius:8px;padding:6px}
+.grid.c4 .sc{top:5px;right:5px;font-size:12px;padding:4px 6px;border-radius:7px}
+.grid.c5 .sc{top:4px;right:4px;font-size:10px;padding:3px 5px;border-radius:6px}
+.grid.c4 .ty,.grid.c5 .ty{display:none}
+.grid.c4 .pc,.grid.c5 .pc{gap:4px}
+.grid.c4 .pc .nm{font-size:12px;line-height:1.2}
+.grid.c4 .pc .mt{font-size:10px;margin-top:-2px}
+.grid.c5 .pc .nm{font-size:10px;line-height:1.15;-webkit-line-clamp:1}
+.grid.c5 .pc .mt{display:none}
+@media(min-width:640px){.grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.grid.c2{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}.grid.c3{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.grid.c4{grid-template-columns:repeat(auto-fill,minmax(125px,1fr))}.grid.c5{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}}
 .pc{border:0;padding:0;background:none;text-align:start;display:flex;flex-direction:column;gap:6px;width:100%;-webkit-appearance:none;appearance:none}
 .cv{position:relative;width:100%;aspect-ratio:2/3;border-radius:12px;overflow:hidden;box-shadow:0 6px 16px -8px rgba(0,0,0,.45);display:flex;flex-direction:column;justify-content:flex-end;padding:10px;color:#fff}
 .cv img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -407,13 +424,17 @@ nav.tabs button[aria-selected=true]{color:var(--red);font-weight:600}
 {
 const COVERS={};
 let dl=null, D=[], P={}, pcol=null, col=null, assets=null, sample=null, ready=false, failed=false;
-const S={tab:'lib',type:'ทั้งหมด',rate:0,sort:'d',q:'',filt:null,ppl:'a'};
+const S={tab:'lib',type:'ทั้งหมด',rate:0,sort:'d',q:'',filt:null,ppl:'a',cols:+(localStorage.getItem('ml_cols')||3)};if(![2,3,4,5].includes(S.cols))S.cols=3;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hash=s=>{let h=0;for(const ch of String(s))h=(h*31+ch.codePointAt(0))>>>0;return h};
 const grad=s=>{const h=hash(s)%360;return `linear-gradient(160deg,hsl(${h} 55% 42%),hsl(${(h+40)%360} 60% 18%))`};
-const FL={'อเมริกา':'US','สหรัฐอเมริกา':'US','ไทย':'TH','ญี่ปุ่น':'JP','เกาหลีใต้':'KR','เกาหลี':'KR','อังกฤษ':'GB','สหราชอาณาจักร':'GB','จีน':'CN','ฮ่องกง':'HK','ไต้หวัน':'TW','ฝรั่งเศส':'FR','เยอรมนี':'DE','อิตาลี':'IT','สเปน':'ES','แคนาดา':'CA','ออสเตรเลีย':'AU','นิวซีแลนด์':'NZ','อินเดีย':'IN','รัสเซีย':'RU','เม็กซิโก':'MX','บราซิล':'BR','อินโดนีเซีย':'ID','ฟิลิปปินส์':'PH','เวียดนาม':'VN','มาเลเซีย':'MY','สิงคโปร์':'SG','เดนมาร์ก':'DK','สวีเดน':'SE','นอร์เวย์':'NO','ไอร์แลนด์':'IE','เบลเยียม':'BE','ตุรกี':'TR','อาร์เจนตินา':'AR','โปแลนด์':'PL','เนเธอร์แลนด์':'NL','ฟินแลนด์':'FI','อิหร่าน':'IR','แอฟริกาใต้':'ZA'};
-const flag=c=>{const k=FL[String(c).trim()];return k?String.fromCodePoint(...[...k].map(ch=>0x1F1E6+ch.charCodeAt(0)-65)):''};
+const FL={'อเมริกา':'US','สหรัฐอเมริกา':'US','ไทย':'TH','ญี่ปุ่น':'JP','เกาหลีใต้':'KR','เกาหลี':'KR','อังกฤษ':'GB','สหราชอาณาจักร':'GB','จีน':'CN','ฮ่องกง':'HK','ไต้หวัน':'TW','ฝรั่งเศส':'FR','เยอรมนี':'DE','อิตาลี':'IT','สเปน':'ES','แคนาดา':'CA','ออสเตรเลีย':'AU','นิวซีแลนด์':'NZ','อินเดีย':'IN','รัสเซีย':'RU','เม็กซิโก':'MX','บราซิล':'BR','อินโดนีเซีย':'ID','ฟิลิปปินส์':'PH','เวียดนาม':'VN','มาเลเซีย':'MY','สิงคโปร์':'SG','เดนมาร์ก':'DK','สวีเดน':'SE','นอร์เวย์':'NO','ไอร์แลนด์':'IE','เบลเยียม':'BE','ตุรกี':'TR','อาร์เจนตินา':'AR','โปแลนด์':'PL','เนเธอร์แลนด์':'NL','ฟินแลนด์':'FI','อิหร่าน':'IR','แอฟริกาใต้':'ZA','ลาว':'LA','กัมพูชา':'KH','เมียนมา':'MM','พม่า':'MM','สวิตเซอร์แลนด์':'CH','ออสเตรีย':'AT','เช็ก':'CZ','ฮังการี':'HU','โปรตุเกส':'PT','กรีซ':'GR','ไอซ์แลนด์':'IS','อิสราเอล':'IL','ชิลี':'CL','โคลอมเบีย':'CO'};
+const CNORM={'สหรัฐอเมริกา':'อเมริกา','สหรัฐฯ':'อเมริกา','สหรัฐ':'อเมริกา','USA':'อเมริกา','US':'อเมริกา','สหราชอาณาจักร':'อังกฤษ','UK':'อังกฤษ','เกาหลี':'เกาหลีใต้'};
+const normC=c=>{const s=String(c||'').trim();return CNORM[s]||s};
+const countries=c=>[...new Set(String(c||'').split(/[,/·•]+/).map(normC).filter(Boolean))];
+const flag=c=>{const k=FL[normC(c)];return k?String.fromCodePoint(...[...k].map(ch=>0x1F1E6+ch.charCodeAt(0)-65)):''};
+const flags=c=>countries(c).map(k=>flag(k)||esc(k)).join(' ');
 const pid=n=>{let a=0,b=7;for(const ch of String(n)){const v=ch.codePointAt(0);a=(a*31+v)>>>0;b=(b*131+v)>>>0}return 'p'+a.toString(36)+b.toString(36)};
 const okImg=u=>/^data:image\/(jpeg|png|webp);base64,/.test(u||'');
 const pUrl=u=>okImg(u)?u:/^[0-9a-f]{32}$/.test(u||'')?'/_blob/'+u:'';
@@ -441,11 +462,11 @@ function cover(x){
   <span class="ty">${esc(x.ty)}</span>${x.st==='w'?`<span class="sc w">${pgTxt(x)}</span>`:x.r?`<span class="sc">${x.r}</span>`:''}<span class="t">${esc(x.th||x.t)}</span><span class="y">${x.y||''}${x.c?' · '+esc(x.c):''}</span>
   ${x.st==='w'&&tot(x)?`<span class="pb"><i style="width:${pct(x)}%"></i></span>`:''}</div>`;
 }
-function card(x){const T=tot(x);return `<button class="pc" data-id="${esc(x.id)}">${cover(x)}<span class="nm">${esc(x.th||x.t)}</span><span class="mt">${x.y||'–'}${x.c?' · '+(flag(x.c)||esc(x.c)):''}${T?' · '+(x.st==='w'?seen(x)+'/':'')+T+' ตอน':''}</span></button>`}
+function card(x){const T=tot(x),fl=flags(x.c);return `<button class="pc" data-id="${esc(x.id)}">${cover(x)}<span class="nm">${esc(x.th||x.t)}</span><span class="mt">${x.y||'–'}${fl?' · '+fl:''}${T?' · '+(x.st==='w'?seen(x)+'/':'')+T+' ตอน':''}</span></button>`}
 
 function list(){
   const q=S.q.trim().toLowerCase();
-  let a=D.filter(x=>(S.type==='ทั้งหมด'||(S.type==='กำลังดู'?x.st==='w':x.ty===S.type))&&(!q||[x.t,x.th,x.c,x.y,x.note,...x.g,...x.a,...x.dr].join(' ').toLowerCase().includes(q)));
+  let a=D.filter(x=>(S.type==='ทั้งหมด'||(S.type==='กำลังดู'?x.st==='w':x.ty===S.type))&&(!q||[x.t,x.th,x.c,...countries(x.c),x.y,x.note,...x.g,...x.a,...x.dr].join(' ').toLowerCase().includes(q)));
   if(S.rate)a=a.filter(x=>Number(x.r)===S.rate);
   if(S.filt)a=a.filter(S.filt.fn);
   const by={d:(p,o)=>(o.date||'').localeCompare(p.date||'')||o.at-p.at,r:(p,o)=>o.r-p.r||o.y-p.y,yn:(p,o)=>o.y-p.y,yo:(p,o)=>p.y-o.y,t:(p,o)=>(p.th||p.t).localeCompare(o.th||o.t,'th')}[S.sort];
@@ -467,8 +488,9 @@ function vLib(){
   <div class="chips" style="margin-top:6px"><button class="chip" data-rf="0" aria-pressed="${S.rate===0}">★ ทุกคะแนน</button>${[10,9,8,7,6,5,4,3,2,1].map(n=>`<button class="chip" data-rf="${n}" aria-pressed="${S.rate===n}">★ ${n}${rcnt[n]?' <small>'+rcnt[n]+'</small>':''}</button>`).join('')}</div>
   ${shelf?`<h2 class="sec">กำลังดู <small>${W.length} เรื่อง</small></h2><div class="shelf">${W.sort((p,o)=>(o.wat||o.at)-(p.wat||p.at)).map(card).join('')}</div><h2 class="sec">ดูจบแล้ว</h2>`:''}
   <div class="bar"><span class="cnt">${a.length} เรื่อง</span>
-  <select id="sort" aria-label="เรียงลำดับ"><option value="d">ดูล่าสุด</option><option value="r">คะแนนสูงสุด</option><option value="yn">ปีฉายใหม่สุด</option><option value="yo">ปีฉายเก่าสุด</option><option value="t">ชื่อ ก-ฮ / A-Z</option></select></div>
-  ${a.length?`<div class="grid">${a.map(card).join('')}</div>`:'<div class="empty">ไม่พบเรื่องที่ค้นหา</div>'}`;
+  <div class="bar-r"><div class="cols" role="group" aria-label="จำนวนคอลัมน์">${[2,3,4,5].map(n=>`<button type="button" data-cols="${n}" aria-pressed="${S.cols===n}" title="${n} คอลัมน์">${n}</button>`).join('')}</div>
+  <select id="sort" aria-label="เรียงลำดับ"><option value="d">ดูล่าสุด</option><option value="r">คะแนนสูงสุด</option><option value="yn">ปีฉายใหม่สุด</option><option value="yo">ปีฉายเก่าสุด</option><option value="t">ชื่อ ก-ฮ / A-Z</option></select></div></div>
+  ${a.length?`<div class="grid c${S.cols}">${a.map(card).join('')}</div>`:'<div class="empty">ไม่พบเรื่องที่ค้นหา</div>'}`;
 }
 
 function group(fn){const m={};D.forEach(x=>{[].concat(fn(x)).forEach(k=>{if(k||k===0)(m[k]=m[k]||[]).push(x)})});return m}
@@ -476,7 +498,7 @@ function vCat(){
   if(!D.length)return emptyBox();
   const yr=group(x=>x.y||[]),dec={};
   Object.keys(yr).forEach(y=>{const d=Math.floor(y/10)*10;(dec[d]=dec[d]||[]).push(+y)});
-  const ct=Object.entries(group(x=>x.c||[])).sort((a,b)=>b[1].length-a[1].length);
+  const ct=Object.entries(group(x=>countries(x.c))).sort((a,b)=>b[1].length-a[1].length);
   const gn=Object.entries(group(x=>x.g)).sort((a,b)=>b[1].length-a[1].length);
   const rcnt=Array(11).fill(0);D.forEach(x=>{if(x.r>=1&&x.r<=10)rcnt[x.r]++});
   return `<h2 class="sec">ตามคะแนน (1–10)</h2><div class="chips w">${[10,9,8,7,6,5,4,3,2,1].map(n=>`<button class="chip" data-f="r" data-v="${n}">★ ${n} คะแนน <small>${rcnt[n]}</small></button>`).join('')}</div>
@@ -499,7 +521,7 @@ function vSt(){
   if(!D.length)return emptyBox();
   const cnt=Array(11).fill(0);D.forEach(x=>{if(x.r)cnt[x.r]++});const mx=Math.max(1,...cnt);
   const top=[...D].filter(x=>x.r).sort((a,b)=>b.r-a.r||b.y-a.y).slice(0,6);
-  const cs=Object.entries(group(x=>x.c||[])).filter(e=>e[1].length>=2).map(([c,a])=>[c,avg(a)]).sort((a,b)=>b[1]-a[1]);
+  const cs=Object.entries(group(x=>countries(x.c))).filter(e=>e[1].length>=2).map(([c,a])=>[c,avg(a)]).sort((a,b)=>b[1]-a[1]);
   const ta=people('a')[0], td=people('dr')[0];
   const yr=new Date().getFullYear(), thisYr=D.filter(x=>x.date.startsWith(String(yr))).length;
   const T=(v,l)=>`<div class="tile"><div class="v">${v}</div><div class="l">${l}</div></div>`;
@@ -536,7 +558,7 @@ function detail(id){
   ${x.st==='w'?progBox(x):''}
   <div class="rate" aria-label="ให้คะแนน">${[1,2,3,4,5,6,7,8,9,10].map(n=>`<button data-rate="${n}" aria-pressed="${x.r===n}">${n}</button>`).join('')}</div>
   <dl class="kv">
-  <dt>ประเทศ</dt><dd>${x.c?`${flag(x.c)} <button class="lk" data-f="c" data-v="${esc(x.c)}">${esc(x.c)}</button>`:'–'}</dd>
+  <dt>ประเทศ</dt><dd>${countries(x.c).length?countries(x.c).map(c=>`${flag(c)?flag(c)+' ':''}<button class="lk" data-f="c" data-v="${esc(c)}">${esc(c)}</button>`).join(', '):'–'}</dd>
   <dt>ปีที่ฉาย</dt><dd>${x.y?`<button class="lk" data-f="y" data-v="${x.y}">${x.y}</button>`:'–'}</dd>
   <dt>แนว</dt><dd>${x.g.length?x.g.map(g=>`<button class="lk" data-f="g" data-v="${esc(g)}">${esc(g)}</button>`).join(', '):'–'}</dd>
   <dt>ดูเมื่อ</dt><dd>${x.date?esc(new Date(x.date+'T00:00:00').toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'})):'–'}</dd>
@@ -715,12 +737,13 @@ document.addEventListener('click',async e=>{
   if(ds.t)return go(ds.t);
   if(ds.type){S.type=ds.type;return render()}
   if(ds.rf!==undefined){const v=+ds.rf;S.rate=(S.rate===v&&v!==0)?0:v;return render()}
+  if(ds.cols!==undefined){S.cols=+ds.cols;try{localStorage.setItem('ml_cols',S.cols)}catch(err){}return render()}
   if(ds.ppl){S.ppl=ds.ppl;return render()}
   if(t.id==='clr'){S.filt=null;return render()}
   if(t.id==='add')return col?addSheet():toast('ยังเชื่อมต่อไม่เสร็จ รอสักครู่ครับ');
   if(t.id==='aigo')return aiFill();
   if(ds.who)return who(ds.who,ds.k);
-  if(ds.f){const f=ds.f,v=ds.v;if(f==='r'){S.rate=+v;S.filt=null;S.type='ทั้งหมด';closeSheet();return go('lib')}S.filt={label:(f==='y'?'ปี ':f==='c'?'ประเทศ ':'แนว ')+v,fn:f==='g'?x=>x.g.includes(v):x=>String(x[f])===v};S.type='ทั้งหมด';closeSheet();return go('lib')}
+  if(ds.f){const f=ds.f,v=ds.v;if(f==='r'){S.rate=+v;S.filt=null;S.type='ทั้งหมด';closeSheet();return go('lib')}S.filt={label:(f==='y'?'ปี ':f==='c'?'ประเทศ ':'แนว ')+v,fn:f==='g'?x=>x.g.includes(v):f==='c'?x=>countries(x.c).includes(v):x=>String(x[f])===v};S.type='ทั้งหมด';closeSheet();return go('lib')}
   if(ds.rate&&open&&open.id)return patch(open.id,{r:+ds.rate});
   if(ds.fr){$('#fm [name=r]').value=ds.fr;t.parentNode.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===t));return}
   if(ds.pe&&open&&open.id){const x=D.find(y=>y.id===open.id);if(!x)return;let s=x.pg.s,ep=x.pg.e+(+ds.pe);const cur=x.sn[s-1];
