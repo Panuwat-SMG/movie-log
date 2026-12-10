@@ -160,6 +160,9 @@ nav.tabs button[aria-selected=true]{color:var(--red);font-weight:600}
 
 <script>
 (function(){
+  const SHEET_ID = '16ZiuraGTT52-fozxVGvXI3RkeAg-Pd9XK6DeYId02OI';
+  const SHEET_TAB = 'titles';
+
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
@@ -211,17 +214,115 @@ nav.tabs button[aria-selected=true]{color:var(--red);font-weight:600}
     });
   }
 
+  function parseGvizDate(v, f){
+    if (typeof f === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f.trim())) return f.trim();
+    if (typeof v === 'string') {
+      const m = v.match(/^Date\((\d+),(\d+),(\d+)/);
+      if (m) {
+        const y = m[1], mo = String(+m[2] + 1).padStart(2, '0'), d = String(+m[3]).padStart(2, '0');
+        return y + '-' + mo + '-' + d;
+      }
+      return v.trim();
+    }
+    return '';
+  }
+
+  function parseGvizTable(resp){
+    const out = {};
+    if (!resp || !resp.table || !Array.isArray(resp.table.rows)) return out;
+    const cols = (resp.table.cols || []).map(c => (c && c.label ? String(c.label).trim() : ''));
+    let rows = resp.table.rows;
+    let headers = cols;
+    if (!headers.includes('id') && rows.length) {
+      const r0 = (rows[0].c || []).map(cell => (cell && cell.v != null ? String(cell.v).trim() : ''));
+      if (r0.includes('id')) {
+        headers = r0;
+        rows = rows.slice(1);
+      }
+    }
+    for (const row of rows) {
+      const cells = row.c || [];
+      const rec = {};
+      headers.forEach((h, i) => {
+        if (!h) return;
+        const cell = cells[i];
+        const v = cell && cell.v !== undefined && cell.v !== null ? cell.v : '';
+        const f = cell && cell.f !== undefined && cell.f !== null ? cell.f : '';
+        rec[h] = h === 'date' ? parseGvizDate(v, f) : v;
+      });
+      const id = String(rec.id || '').trim();
+      if (!id || id === 'id') continue;
+      let sn = [];
+      try { sn = rec.sn ? JSON.parse(String(rec.sn)) : []; } catch (e) { sn = []; }
+      let pg = { s: 1, e: 0 };
+      try { pg = rec.pg ? JSON.parse(String(rec.pg)) : { s: 1, e: 0 }; } catch (e) { pg = { s: 1, e: 0 }; }
+      const splitArr = val => Array.isArray(val) ? val : String(val || '').split(',').map(s => s.trim()).filter(Boolean);
+      out[id] = {
+        t: String(rec.t || ''),
+        th: String(rec.th || ''),
+        ty: String(rec.ty || 'หนัง'),
+        y: +rec.y || 0,
+        c: String(rec.c || ''),
+        g: splitArr(rec.g),
+        dr: splitArr(rec.dr),
+        a: splitArr(rec.a),
+        r: +rec.r || 0,
+        date: String(rec.date || ''),
+        st: String(rec.st || 'd') === 'w' ? 'w' : 'd',
+        sn: Array.isArray(sn) ? sn : [],
+        pg: pg && typeof pg === 'object' ? pg : { s: 1, e: 0 },
+        note: String(rec.note || ''),
+        img: String(rec.img || ''),
+        at: +rec.at || Date.now()
+      };
+    }
+    return out;
+  }
+
+  function fetchSheetJSONP(){
+    return new Promise(resolve => {
+      const cbName = '__gvizCb_' + Math.random().toString(36).slice(2);
+      const timer = setTimeout(() => { cleanup(); resolve(null); }, 8000);
+      const script = document.createElement('script');
+      function cleanup(){
+        clearTimeout(timer);
+        delete window[cbName];
+        if (script.parentNode) script.parentNode.removeChild(script);
+      }
+      window[cbName] = data => {
+        cleanup();
+        try { resolve(parseGvizTable(data)); } catch (e) { resolve(null); }
+      };
+      script.onerror = () => { cleanup(); resolve(null); };
+      script.src = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID +
+        '/gviz/tq?tqx=out:json;responseHandler:' + cbName +
+        '&sheet=' + encodeURIComponent(SHEET_TAB) + '&_=' + Date.now();
+      document.head.appendChild(script);
+    });
+  }
+
   async function fetchSeed(name){
     const file = name === 'titles' ? './titles.json' : './people.json';
+    let baseData = null;
     try {
       const res = await fetch(file + '?t=' + Date.now(), { cache: 'no-store' });
       if (res.ok) {
-        const data = await res.json();
-        await idbPut(CACHE_STORE, name, data);
-        return data;
+        baseData = await res.json();
+        await idbPut(CACHE_STORE, name, baseData);
       }
     } catch (e) {}
-    return await idbGet(CACHE_STORE, name, {});
+    if (!baseData) baseData = await idbGet(CACHE_STORE, name, {});
+
+    if (name === 'titles' && SHEET_ID) {
+      let sheetData = await fetchSheetJSONP();
+      if (sheetData) {
+        await idbPut(CACHE_STORE, 'titles_sheet', sheetData);
+      } else {
+        sheetData = await idbGet(CACHE_STORE, 'titles_sheet', {});
+      }
+      return Object.assign({}, baseData, sheetData || {});
+    }
+    return baseData || {};
   }
 
   const cols = {};
