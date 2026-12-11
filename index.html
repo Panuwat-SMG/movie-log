@@ -567,7 +567,7 @@ function detail(id){
   <div class="sum"><span>รวมทั้งหมด ${x.sn.length} ซีซัน</span><b>${tot(x)} ตอน</b></div></div>`:''}
   ${crew?`<h3 class="sub">ผู้กำกับและนักแสดง</h3><div class="cast">${crew}</div>`:''}
   <div class="btns"><button class="b a" data-card="${esc(x.id)}">📤 การ์ดแชร์</button>${x.st!=='w'&&x.ty!=='หนัง'?`<button class="b" data-rew="${esc(x.id)}">▶ ดูซ้ำ/ย้ายไปกำลังดู</button>`:''}${col?`<label class="b p">เปลี่ยนรูปปก<input type="file" accept="image/*" data-cover="${esc(x.id)}" hidden></label>`:''}
-  <a class="b" href="https://www.imdb.com/find/?q=${encodeURIComponent(x.t+(x.y?' '+x.y:''))}" target="_blank" rel="noopener">IMDb ↗</a>
+  <a class="b" href="https://www.google.com/search?q=${encodeURIComponent([x.t,x.y,x.ty].filter(Boolean).join(' '))}" target="_blank" rel="noopener">🔍 ค้นหา ↗</a>
   <button class="b" data-edit="${esc(x.id)}">แก้ไข</button><button class="b d" data-del="${esc(x.id)}">ลบ</button></div>`,{kind:'d',id:x.id});
 }
 function progBox(x){
