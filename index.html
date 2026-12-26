@@ -804,7 +804,7 @@ nav.bnav{
   </div>
 </header>
 
-<div id="cloudBar"><button id="syncState">ซิงก์ข้อมูล</button><label>นำเข้าโปสเตอร์<input id="fixArt" hidden type="file" accept=".json,application/json"></label><button id="exitApp">ออกจากระบบ</button></div><main id="view"></main>
+<style>#cloudBar{flex-wrap:wrap}.tmBox{padding:16px 18px 48px;font-size:14px}.tmBox input{width:100%;padding:12px;font-size:16px;background:#222;color:white;border-radius:12px}.tmLine{display:flex;width:100%;text-align:left;gap:12px;align-items:center;padding:12px;background:none;color:inherit;border:0;border-bottom:1px solid #8884}.tmLine img{width:64px;border-radius:7px}.tmCredit{margin-top:24px;font-size:12px;opacity:.85}.tmBox .btn-row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}</style><div id="cloudBar"><button id="syncState">ซิงก์ข้อมูล</button><button id="tmButton">ค้นหารูป</button><label>นำเข้าโปสเตอร์<input id="fixArt" hidden type="file" accept=".json,application/json"></label><button id="exitApp">ออกจากระบบ</button></div><main id="view"></main>
 
 <nav class="bnav" role="tablist" aria-label="เมนูหลัก">
   <div class="bnav-in">
@@ -1933,7 +1933,7 @@ function attachPosterErrorHandlers(){avatarObserver?.disconnect();
 document.querySelectorAll('.av[data-pname]').forEach(el=>{if(!el.querySelector('img'))avatarObserver?avatarObserver.observe(el):queueWikiImg(el.dataset.pname)})
     document.querySelectorAll('img.poster').forEach(im => {
 if(im.dataset.bound)return;im.dataset.bound='1';
- const fail=()=>{let a=im.dataset.alt;if(a&&im.getAttribute('src')!==a){im.src=a;return}im.closest('.cv')?.classList.add('bad');im.closest('.cv')?.classList.remove('shimmer')};
+ const fail=()=>{let a=im.dataset.alt;if(a&&im.getAttribute('src')!==a){im.src=a;return}const bid=im.closest("[data-id]")?.dataset.id;if(bid)broken.add(bid);im.closest('.cv')?.classList.add('bad');im.closest('.cv')?.classList.remove('shimmer')};
  im.onload=()=>im.closest('.cv')?.classList.remove('shimmer');im.onerror=fail;
  if(im.complete)im.naturalWidth?im.onload():fail();
 
@@ -2039,7 +2039,7 @@ window.scrollTo(0,currentY);
 
     openSheet(`
       <div class="dt-backdrop">
-        ${u ? `<img class="bg" src="${esc(u)}" alt="">` : ''}
+        ${x.backdrop||u ? `<img class="bg" src="${esc(x.backdrop||u)}" alt="">` : ''}
         <div class="dt-hero">
           ${coverHtml(x)}
           <div class="dt-meta">
@@ -2064,13 +2064,13 @@ window.scrollTo(0,currentY);
         <dt>ดูจบเมื่อ</dt><dd>${esc(fmtDate)}</dd>
         ${x.runtime ? `<dt>ความยาว</dt><dd>${x.runtime} นาที</dd>` : ''}
         ${x.review ? `<dt>รีวิว</dt><dd>${esc(x.review)}</dd>` : ''}
-        ${x.note ? `<dt>บันทึก</dt><dd>${esc(x.note)}</dd>` : ''}
+        ${x.note ? `<dt>บันทึก</dt><dd>${esc(x.note)}</dd>` : ''}${x.overview&&x.overview!==x.note?"<dt>เรื่องย่อ</dt><dd>"+esc(x.overview)+"</dd>":""}
       </dl>
 
       ${crew ? `<div class="sec-hd"><h3 class="sec-title">ผู้กำกับและนักแสดง</h3></div><div class="cast-strip no-scroll">${crew}</div>` : ''}
 
       <div class="btn-row" style="margin-top:14px">
-        <button type="button" class="btn btn-gold" data-card="${esc(x.id)}">การ์ดแชร์</button>
+        <button type="button" class="btn btn-gold" data-card="${esc(x.id)}">การ์ดแชร์</button><button type="button" class="btn" data-lookup="${esc(x.id)}">ค้นหารูป TMDB</button>
         <button type="button" class="btn" data-edit="${esc(x.id)}">แก้ไข</button>
         <label class="btn">เปลี่ยนโปสเตอร์<input type="file" accept="image/*" data-cover="${esc(x.id)}" hidden></label>
         <a class="btn" href="https://www.google.com/search?q=${encodeURIComponent([x.t, x.y, 'movie'].filter(Boolean).join(' '))}" target="_blank" rel="noopener">ค้นหา Google ↗</a>
@@ -2604,6 +2604,160 @@ try{await col.doc(ds.confirmDel).delete()}catch{toast('ลบไม่ได้ 
   });
 
   /* Boot */
+const tmType=x=>x.ty==='หนัง'?'movie':'tv'
+const tmKey=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu,'')
+const tmImage=(p,w='w500')=>/^\/[A-Za-z0-9_-]+\.(jpg|png|webp)$/i.test(p||'')?'https://image.tmdb.org/t/p/'+w+p:''
+const sameTitle=(x,m)=>[x.t,x.th].map(tmKey).filter(Boolean).some(v=>[m.title,m.original].map(tmKey).includes(v))
+function matchTM(x,r){
+ if(!x.y||r.more)return null
+ const exact=r.results.filter(m=>sameTitle(x,m)&&m.year===x.y)
+ return exact.length===1?exact[0]:null
+}
+const attempted=new Set(),broken=new Set(),reviewQ=new Set()
+let running=false,stopTM=false,blocked=false,activeTM='',tmState='พร้อมค้นหา',tmJob=0
+function tmStatus(t){tmState=t;const e=$('#tmStatus');if(e)e.textContent=t;$('#tmButton').textContent=running?'กำลังตรวจ…':reviewQ.size?'ตรวจรูป ('+reviewQ.size+')':'ค้นหารูป'}
+async function apiTM(body){
+ const {data,error}=await sb.functions.invoke('cinema-tmdb',{body})
+ if(error||data?.error){
+ let reason=data?.error
+ try{reason=(await error.context.json()).error}catch{}
+ throw Error(({token:'ตรวจ TMDB_READ_TOKEN ใน Supabase',limit:'TMDB จำกัดคำขอ ลองอีกครั้งภายหลัง',owner:'บัญชีนี้ไม่มีสิทธิ์',login:'กรุณาเข้าสู่ระบบใหม่'})[reason]||'ติดต่อ cinema-tmdb ไม่ได้ ตรวจการติดตั้งและอินเทอร์เน็ต')
+ }
+ return data
+}
+function tmPlan(x,m,replace){
+ const patch={},photos=[]
+ const pic=tmImage(m.poster)
+ if(pic&&(!x.img||replace)&&pic!==x.img)patch.poster_url=pic
+ if(!x.backdrop&&tmImage(m.backdrop,'w780'))patch.backdrop_url=tmImage(m.backdrop,'w780')
+ if(!x.overview&&!x.note&&m.overview)patch.overview=m.overview
+ if(!x.runtime&&m.runtime)patch.runtime=m.runtime
+ if(!x.c&&m.countries?.length)patch.countries=m.countries.map(c=>{try{return new Intl.DisplayNames(['th'],{type:'region'}).of(c)}catch{return c}})
+ if(!x.tmdb||replace)patch.tmdb_id=m.id
+ for(const [key,names,crew] of [['actors',x.a,m.cast||[]],['directors',x.dr,m.directors||[]]]){
+ const targets=names.length?names:crew.slice(0,12).map(p=>p.name).filter(Boolean)
+ if(!names.length&&targets.length)patch[key]=targets
+ for(const n of targets){
+ const matches=crew.filter(p=>[p.name,p.original].map(tmKey).includes(tmKey(n)))
+ const p=matches[0],id=pid(n)
+ if(matches.length!==1||!tmImage(p.photo,'w185')||P[id]?.img||photos.some(a=>a.id===id))continue
+ photos.push({id,name:n,photo_url:tmImage(p.photo,'w185'),tmdb_id:p.id})
+ }
+ }
+ return {patch,photos}
+}
+async function saveTM(x,m,replace=false){
+ if(!authorized||D.find(y=>y.id===x.id)?.version!==x.version)throw Error('ข้อมูลเปลี่ยนแล้ว กรุณาซิงก์ก่อน')
+ const {patch,photos}=tmPlan(x,m,replace)
+ rev++
+ if(Object.keys(patch).length){
+ const row=unpack(await sb.from('movies').update(patch).eq('id',x.id).eq('updated_at',x.version).select(cols).single())
+ if(!authorized)return
+ const pos=D.findIndex(y=>y.id===x.id)
+ if(pos>=0)D[pos]=fromRow(row)
+ if(patch.poster_url){broken.delete(x.id);document.querySelectorAll('#movieGrid [data-id]').forEach(b=>{if(b.dataset.id===x.id)b.outerHTML=cardHtml(D[pos])})}
+ }
+ if(photos.length){
+ const saved=unpack(await sb.from('people').upsert(photos,{onConflict:'id',ignoreDuplicates:true}).select('id,name,photo_url,updated_at'))
+ if(!authorized)return
+ for(const p of saved){P[p.id]={n:p.name,img:p.photo_url,version:p.updated_at};document.querySelectorAll('.av[data-pname]').forEach(el=>{if(el.dataset.pname===p.name)el.querySelector('img')?.remove()});applyAvImg(p.name,p.photo_url)}
+ }
+ if(!tmImage(m.poster)&&(!x.img||broken.has(x.id)))reviewQ.add(x.id);else reviewQ.delete(x.id)
+ rev++
+}
+async function findTM(x){
+ if(x.tmdb)return apiTM({type:tmType(x),ref:x.tmdb})
+ for(const q of [...new Set([x.t,x.th].filter(Boolean))]){
+ const r=await apiTM({type:tmType(x),q,year:x.y})
+ const candidate=matchTM(x,r)
+ if(candidate){
+ const m=await apiTM({type:tmType(x),ref:candidate.id})
+ if(m.year!==x.y)return null
+ if(x.runtime&&m.runtime&&Math.abs(x.runtime-m.runtime)>15)return null
+ return m
+ }
+ if(r.more||r.results.filter(m=>sameTitle(x,m)&&m.year===x.y).length>1)return null
+ }
+ return null
+}
+async function batchTM(list,probe=false){
+ if(running||!authorized||!list.length)return
+ running=true;stopTM=false;blocked=false;let done=0,matched=0
+ try{
+ for(const x of list){
+ if(stopTM||!authorized||document.hidden)break
+ tmStatus('ตรวจ '+(done+1)+' / '+list.length+' · '+(x.th||x.t))
+
+ if(probe&&/^https:/i.test(x.img)){
+ const failed=await new Promise(resolve=>{const im=new Image(),timer=setTimeout(()=>resolve(false),4500);im.onload=()=>{clearTimeout(timer);resolve(false)};im.onerror=()=>{clearTimeout(timer);resolve(true)};im.src=x.img})
+ if(failed)broken.add(x.id)
+ }
+ const m=await findTM(x)
+ if(stopTM||!authorized)break
+ if(m){await saveTM(x,m,false);if(broken.has(x.id))reviewQ.add(x.id);matched++}else reviewQ.add(x.id)
+ attempted.add(x.id);done++
+ await new Promise(ok=>setTimeout(ok,450))
+ }
+ tmStatus('ตรวจแล้ว '+done+' / '+list.length+' · จับคู่ได้ '+matched+' · รอตรวจ '+reviewQ.size)
+ }catch(e){blocked=true;tmStatus(e.message||'ซิงก์ข้อมูลแล้วลองอีกครั้ง')}
+ finally{running=false;tmStatus(tmState);if(authorized){attachPosterErrorHandlers();if(openSheetState?.kind==='tm')tmHome()}}
+}
+function autoTM(){
+ if(!authorized||blocked||running||document.hidden||openSheetState)return
+ const list=D.filter(x=>!attempted.has(x.id)&&(!x.img||(!x.tmdb&&Date.now()-x.at<7*86400000)))
+ if(list.length)batchTM(list.slice(0,8))
+}
+function tmHome(){
+ const list=D.filter(x=>reviewQ.has(x.id)||!x.img||broken.has(x.id))
+ openSheet(`<div class="sh-hd"><h2>ค้นหารูปจาก TMDB</h2></div><div class="tmBox"><p id="tmStatus">${esc(tmState)}</p>
+ <p>ค้นหาจากชื่อ ปี และประเภท เติมเฉพาะข้อมูลว่าง รูปที่อัปโหลดเองจะคงเดิม ถ้าจับคู่ไม่ได้ให้เลือกเรื่องด้วยตัวเอง</p>
+ <div class="btn-row">${running?'<button class="btn" data-tm="stop">หยุดตรวจ</button>':'<button class="btn btn-gold" data-tm="missing">รูปที่ขาด / รอตรวจ ('+list.length+')</button><button class="btn" data-tm="all">ตรวจทั้งคลัง</button>'}</div>
+ <p>เปิดหน้านี้ไว้ระหว่างตรวจทั้งคลัง หากพักหน้าจอ ให้กดตรวจต่อในรอบเดิม</p>
+ ${list.map(x=>'<button class="tmLine" data-lookup="'+esc(x.id)+'">'+esc(x.th||x.t)+' · '+(x.y||'–')+' ›</button>').join('')}
+ <div class="tmCredit"><a href="https://www.themoviedb.org/" target="_blank" rel="noopener"><img width="86" alt="TMDB" src="https://upload.wikimedia.org/wikipedia/commons/8/89/Tmdb.new.logo.svg"></a><br>This product uses the TMDB API but is not endorsed or certified by TMDB.</div></div>`,{kind:'tm'})
+}
+function manualTM(id){
+ const x=D.find(v=>v.id===id);if(!x)return
+ openSheet(`<div class="sh-hd"><h2>เลือกรูป · ${esc(x.th||x.t)}</h2></div><div class="tmBox"><input aria-label="ชื่อหนัง" id="tmQ" value="${esc(x.t)}"><div class="btn-row"><button class="btn btn-gold" data-tm="search">ค้นหาทุกปี</button><button class="btn" data-tm="home">กลับ</button></div><div id="tmResults"></div></div>`,{kind:'lookup',id})
+ searchTM()
+}
+async function searchTM(){
+ const x=D.find(v=>v.id===openSheetState.id),box=$('#tmResults'),q=$('#tmQ').value.trim()
+ if(!q)return
+ const job=++tmJob;box.textContent='กำลังค้นหา…'
+ try{
+ const r=await apiTM({type:tmType(x),q})
+ if(job!==tmJob)return
+ box.innerHTML=r.results.map(m=>`<button class="tmLine" data-pick="${Number(m.id)}">${tmImage(m.poster)?'<img width="56" src="'+tmImage(m.poster,'w185')+'">':''}<span>${esc(m.title)} · ${m.year||'–'}<br><small>${esc(m.original)} · TMDB #${Number(m.id)}</small></span></button>`).join('')||'ไม่พบเรื่องนี้ ลองค้นชื่อภาษาอื่น หรือใช้ปุ่มเปลี่ยนโปสเตอร์ในหน้าหนัง'
+ }catch(e){box.textContent=e.message}
+}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('button');if(!authorized||!b)return
+ const ds=b.dataset
+ if(b.id==='tmButton'||ds.tm==='home')return tmHome()
+ if(ds.tm==='stop'){stopTM=true;return}
+ if(ds.tm==='search')return searchTM()
+ if(ds.lookup)return manualTM(ds.lookup)
+ if(ds.tm==='all'||ds.tm==='missing'){
+ const all=ds.tm==='all'
+ if(all&&!confirm('ส่งชื่อเรื่องและปีไปค้นหาใน TMDB เพื่อเติมข้อมูลที่ขาดทั้งคลัง? อาจใช้เวลาหลายนาที'))return
+ let list=D.filter(x=>all?!attempted.has(x.id):reviewQ.has(x.id)||!x.img||broken.has(x.id))
+ if(!list.length){tmStatus('ไม่มีรายการค้างตรวจในรอบนี้');return}
+ batchTM(list,all);tmHome();return
+ }
+ if(ds.pick&&openSheetState?.kind==='lookup'){
+ const x=D.find(v=>v.id===openSheetState.id)
+ b.disabled=true
+ try{
+ const m=await apiTM({type:tmType(x),ref:Number(ds.pick)})
+ if(!m.poster||!tmImage(m.poster))return alert('เรื่องนี้ไม่มีโปสเตอร์')
+ if(!confirm('ใช้โปสเตอร์ '+m.title+' ('+m.year+') แทนรูปเดิมของ '+(x.th||x.t)+' ('+x.y+') และเติมข้อมูลที่ว่าง?'))return
+ await saveTM(x,m,true);attempted.add(x.id);detailSheet(x.id);tmStatus('บันทึกแล้ว')
+ }catch(e){alert(e.message||'บันทึกไม่ได้ กรุณาซิงก์อีกครั้ง')}finally{b.disabled=false}
+ }
+})
+setInterval(autoTM,30000)
+
 $('#fixArt').onchange=async e=>{
  const file=e.target.files[0];if(!file||!authorized)return
  e.target.value=''
@@ -2629,9 +2783,9 @@ const sbUrl='https://enujpdniokcndlgpdflt.supabase.co'
 const apiKey='sb_publishable_BONwyx6pZ1sZuJxS3xzP6g_x0Tbh05Y'
 let sb,authorized=false,busy=false,rev=0
 const gate=$('#gate'),msg=$('#loginMsg'),login=$('#login'),sync=$('#syncState')
-const cols='id,title,title_th,media_type,release_year,countries,genres,directors,actors,rating,watched_date,watched_year,runtime,total_episodes,seasons,poster_url,review,note,created_at,updated_at'
+const cols='id,title,title_th,media_type,release_year,countries,genres,directors,actors,rating,watched_date,watched_year,runtime,total_episodes,seasons,poster_url,review,note,tmdb_id,overview,backdrop_url,created_at,updated_at'
 function fromRow(v){
- return {...norm(v.id,{t:v.title,th:v.title_th,ty:v.media_type,y:v.release_year,c:(v.countries||[]).join(', '),g:v.genres,dr:v.directors,a:v.actors,r:v.rating,date:v.watched_date,wYear:v.watched_year,runtime:v.runtime,episodes:v.total_episodes,sn:v.seasons,img:v.poster_url,review:v.review,note:v.note,at:Date.parse(v.created_at)}),version:v.updated_at}
+ return {...norm(v.id,{t:v.title,th:v.title_th,ty:v.media_type,y:v.release_year,c:(v.countries||[]).join(', '),g:v.genres,dr:v.directors,a:v.actors,r:v.rating,date:v.watched_date,wYear:v.watched_year,runtime:v.runtime,episodes:v.total_episodes,sn:v.seasons,img:v.poster_url,review:v.review,note:v.note,at:Date.parse(v.created_at)}),overview:v.overview||"",backdrop:v.backdrop_url||"",tmdb:v.tmdb_id,version:v.updated_at}
 }
 function toRow(v){
  return {title:v.t,title_th:v.th||null,media_type:kind(v),release_year:v.y||null,countries:v.c?countries(v.c):[],genres:v.g,directors:v.dr,actors:v.a,rating:v.r||null,watched_date:v.date||null,watched_year:v.date?+v.date.slice(0,4):v.wYear||null,runtime:v.runtime||null,total_episodes:v.episodes||null,seasons:v.sn||[],poster_url:v.img||null,review:v.review||null,note:v.note||null}
@@ -2661,7 +2815,7 @@ async function pull(force=false){
  const [movies,people]=await Promise.all([pages('movies',cols),pages('people','id,name,photo_url,updated_at')])
  if(!authorized||rev!==ticket||openSheetState)return
  D=movies.map(fromRow);P=Object.fromEntries(people.map(a=>[a.id,{n:a.name,img:a.photo_url,version:a.updated_at}]))
- ready=true;render(true);showSync()
+ ready=true;render(true);showSync();setTimeout(autoTM,900)
  }catch(e){sync.textContent='ซิงก์ไม่สำเร็จ · ลองใหม่';if(force)throw e}
  finally{busy=false}
 }
@@ -2680,7 +2834,7 @@ function collection(person=false){
  rev++
  if(person)P[id]={n:row.name,img:row.photo_url,version:row.updated_at}
  else if(old)D[D.indexOf(old)]=fromRow(row);else D.unshift(fromRow(row))
- render(true);showSync()
+ render(true);showSync();setTimeout(autoTM,900)
  },
  async delete(){
  const old=D.find(x=>x.id===id)
@@ -2700,7 +2854,7 @@ async function enter(){
  login.reset()
 }
 function lock(){
- authorized=false;rev++;D=[];P={};ready=false;openSheetState=null
+ authorized=false;rev++;D=[];P={};ready=false;openSheetState=null;stopTM=true;reviewQ.clear();attempted.clear();broken.clear();blocked=false
  $('#privateApp').hidden=true;gate.hidden=false;$('#pn').replaceChildren();$('#view').replaceChildren();document.body.style.overflow='';$('#sheet').hidden=true
 }
 async function start(){
