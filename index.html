@@ -804,7 +804,7 @@ nav.bnav{
   </div>
 </header>
 
-<style>#cloudBar{flex-wrap:wrap}.tmBox{padding:16px 18px 48px;font-size:14px}.tmBox input{width:100%;padding:12px;font-size:16px;background:#222;color:white;border-radius:12px}.tmLine{display:flex;width:100%;text-align:left;gap:12px;align-items:center;padding:12px;background:none;color:inherit;border:0;border-bottom:1px solid #8884}.tmLine img{width:64px;border-radius:7px}.tmCredit{margin-top:24px;font-size:12px;opacity:.85}.tmBox .btn-row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}</style><div id="cloudBar"><button id="syncState">ซิงก์ข้อมูล</button><button id="tmButton">ค้นหารูป</button><label>นำเข้าโปสเตอร์<input id="fixArt" hidden type="file" accept=".json,application/json"></label><button id="exitApp">ออกจากระบบ</button></div><main id="view"></main>
+<style>.watch{padding:15px;border:1px solid #ffbe5536;border-radius:19px;background:#ffbe5509;margin:14px 0;color:inherit;font-size:14px}.watchBadge{position:absolute;bottom:6px;left:5px;color:#101820;background:#79e5ce;font-size:clamp(9px,2.6vw,12px);border-radius:6px;font-weight:750;padding:3px 6px;z-index:3}.whead,.wpair{display:flex;align-items:center;justify-content:space-between;gap:8px}.whead span,.watch summary{color:var(--gold)}.whead span.live,.wcaption.live{color:#79e5ce}.watch progress{width:100%;height:7px;accent-color:#79e5ce;margin:13px 0 6px}.wdesc,.watch label{font-size:13px;color:var(--text-2)}.wlist{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0;max-height:155px;overflow:auto}.wlist span{padding:5px 9px;background:#8882;font-size:12px;border-radius:8px}.wlist .now{background:#79e5ce24;color:#79e5ce}.wpair>*{flex:1;min-width:0}.watch select,.watch input{display:block;width:100%;background:#232329;color:white;padding:9px 5px;border:1px solid #fff2;font-size:16px;border-radius:10px;min-height:44px;margin:5px 0}.watch .btn{min-height:44px;margin-top:8px;font-size:13px;padding:7px}.watch summary{padding-top:15px;cursor:pointer}.watch details[open] summary{margin-bottom:10px}.wcaption{font-size:11px;color:var(--text-2)}#wmsg{color:var(--gold);overflow-wrap:anywhere}</style><style>#cloudBar{flex-wrap:wrap}.tmBox{padding:16px 18px 48px;font-size:14px}.tmBox input{width:100%;padding:12px;font-size:16px;background:#222;color:white;border-radius:12px}.tmLine{display:flex;width:100%;text-align:left;gap:12px;align-items:center;padding:12px;background:none;color:inherit;border:0;border-bottom:1px solid #8884}.tmLine img{width:64px;border-radius:7px}.tmCredit{margin-top:24px;font-size:12px;opacity:.85}.tmBox .btn-row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}</style><div id="cloudBar"><button id="syncState">ซิงก์ข้อมูล</button><button id="tmButton">ค้นหารูป</button><label>นำเข้าโปสเตอร์<input id="fixArt" hidden type="file" accept=".json,application/json"></label><button id="exitApp">ออกจากระบบ</button></div><main id="view"></main>
 
 <nav class="bnav" role="tablist" aria-label="เมนูหลัก">
   <div class="bnav-in">
@@ -1445,6 +1445,103 @@ if(url)WIMG[name]=url;
     renderLimit = BATCH_SIZE;
   }
 let mode='ทั้งหมด'
+const serial=x=>kind(x)!=='หนัง'
+const epSum=a=>a.reduce((s,n)=>s+n,0)
+function watchInfo(x){
+ if(!x)return null
+ if(!serial(x)||!x.sn.length)return null
+ const a=x.sn.map(v=>Number(v?.e??v?.episodes??v))
+ if(!a.every(n=>Number.isSafeInteger(n)&&n>0&&n<=100000))return null
+ const total=epSum(a),p=x.sn[0]?.through
+ const seen=Number.isInteger(p)&&p>=0&&p<total?p:total
+ let i=0,e=seen
+ while(e>a[i])e-=a[i++]
+ return {a,total,seen,i,e,active:seen<total}
+}
+function watching(x){return !!watchInfo(x)?.active}
+function buildSeasons(x,a,seen){
+ const total=epSum(a)
+ if(!a.length||a.some(n=>!Number.isSafeInteger(n)||n<1||n>100000)||!Number.isSafeInteger(seen)||seen<0||seen>total||total>2147483647||x.ty==='อนิเมะ'&&total<2)throw Error('ตรวจจำนวนตอนอีกครั้ง')
+ return a.map((e,i)=>{
+ const old=x.sn[i],v={n:i+1,...(old&&typeof old==='object'?old:{}),e}
+ delete v.through
+ if(!i&&seen<total)v.through=seen
+ return v
+ })
+}
+const watchOpts=(a,i)=>a.map((n,j)=>'<option value="'+j+'" '+(j===i?'selected':'')+'>ซีซัน '+(j+1)+' · '+n+' ตอน</option>').join('')
+function epOpts(n,e){
+ return Array.from({length:n+1},(_,j)=>'<option value="'+j+'" '+(j===e?'selected':'')+'>'+(j?'ตอน '+j:'ยังไม่จบตอนแรก')+'</option>').join('')
+}
+function watchHTML(x){
+ if(!serial(x))return ''
+ const w=watchInfo(x)
+ return `<section class="watch" id="watch" data-show="${esc(x.id)}">
+ <div class="whead"><b>${w?w.a.length+' ซีซัน · '+w.total+' ตอน':(x.episodes?x.episodes+' ตอน · ':'')+'ยังไม่มีข้อมูลซีซัน'}</b><span class="${w?.active?'live':''}">${w?.active?'กำลังดู':'✓ ดูจบแล้ว'}</span></div>
+ ${w?`<progress value="${w.seen}" max="${w.total}"></progress>
+ <div class="wdesc">ดูแล้ว ${w.seen} จาก ${w.total} ตอน${w.active&&w.seen?' · ถึงซีซัน '+(w.i+1)+' ตอน '+w.e:''}</div>
+ <div class="wlist">${w.a.map((n,i)=>'<span class="'+(w.active&&i===w.i?'now':'')+'">ซีซัน '+(i+1)+' · '+n+' ตอน</span>').join('')}</div>
+ <div class="wpair"><label>ดูถึงซีซัน<select id="ws">${watchOpts(w.a,w.i)}</select></label><label>ตอนที่ดูจบ<select id="we">${epOpts(w.a[w.i],w.e)}</select></label></div>
+ <div class="wdesc" id="wpreview" aria-live="polite"></div>
+ <div class="wpair"><button class="btn btn-gold" data-watch="save">บันทึกจุดที่ดู</button><button class="btn" data-watch="done">ดูจบทุกตอน</button></div>`:''}
+ <details ${w?'':'open'}><summary>${w?'แก้ไข':'ระบุ'}จำนวนตอนแต่ละซีซัน</summary>
+ <label>เรียงจากซีซัน 1 คั่นด้วยจุลภาค เช่น 12, 10, 8
+ <input id="wcounts" placeholder="12, 10, 8" value="${w?w.a.join(', '):''}"></label>
+ <button class="btn" data-watch="counts">บันทึกซีซัน</button>
+ <button class="btn" data-watch="fetch">ดึงจาก TMDB</button></details>
+ <div id="wmsg" role="status"></div></section>`
+}
+function picked(w){return epSum(w.a.slice(0,+$('#ws').value))+(+$('#we').value)}
+function currentShow(){return D.find(x=>x.id===$('#watch')?.dataset.show)}
+document.addEventListener('change',ev=>{
+ if(!['ws','we'].includes(ev.target.id))return
+ const w=watchInfo(currentShow())
+ if(ev.target.id==='ws')$('#we').innerHTML=epOpts(w.a[+ev.target.value],1)
+ const n=picked(w)
+ $('#wpreview').textContent=(n===w.total?'ดูจบแล้ว':'กำลังดู')+' · '+n+' / '+w.total+' ตอน'
+})
+document.addEventListener('click',async ev=>{
+ const btn=ev.target.closest('[data-watch]')
+ if(!btn||!authorized)return
+ const box=$('#watch'),x=currentShow(),w=watchInfo(x),act=btn.dataset.watch
+ const msg=$('#wmsg')
+ box.querySelectorAll('button').forEach(b=>b.disabled=true)
+ try{
+ let a=w?.a,seen
+ if(act==='counts'||act==='fetch'){
+ if(act==='fetch'){
+ msg.textContent='กำลังค้นหาซีซัน…'
+ const m=await findTM(x)
+ if(!box.isConnected)return
+ if(!m)throw Error('จับคู่ชื่อและปีไม่ได้ กรุณาใส่จำนวนตอนเอง')
+ if(!m.counts?.length)throw Error('ไม่มีข้อมูลซีซันจาก TMDB กรุณาใส่เองหรืออัปเดต cinema-tmdb')
+ a=m.counts
+ msg.textContent=''
+ }else a=$('#wcounts').value.trim().split(/[,，\s]+/).map(Number)
+ buildSeasons(x,a,0)
+ seen=w?.active?w.seen:epSum(a)
+ if(seen>=epSum(a)&&w?.active)throw Error('จำนวนตอนใหม่ไม่พอกับจุดที่ดู กรุณาปรับจุดที่ดูก่อน')
+ if(!confirm('บันทึก '+a.length+' ซีซัน ('+a.join(', ')+') รวม '+epSum(a)+' ตอน · '+(w?.active?'คงยอดดูแล้ว '+seen+' ตอน':'ดูจบทุกตอน')+'?'))return
+ }else seen=act==='done'?w.total:picked(w)
+ const sn=buildSeasons(x,a,seen)
+ if(!box.isConnected)return
+ msg.textContent='กำลังบันทึก…'
+ rev++
+ const row=unpack(await sb.from('movies').update({seasons:sn,total_episodes:epSum(a)}).eq('id',x.id).eq('updated_at',x.version).select(cols).single())
+ if(!authorized)return
+ rev++
+ const pos=D.findIndex(y=>y.id===x.id)
+ if(pos<0)return
+ D[pos]=fromRow(row)
+ render(true);showSync()
+ if(box.isConnected){const top=$("#pn").scrollTop;detailSheet(x.id);$("#pn").scrollTop=top}
+ toast('บันทึกแล้ว')
+ }catch(err){msg.textContent=err instanceof Error&&/[ก-๙]/.test(err.message)?err.message:'บันทึกไม่ได้ ลองปิดหน้ารายละเอียดแล้วกดซิงก์อีกครั้ง'}
+ finally{box.querySelectorAll('button').forEach(b=>b.disabled=false)}
+})
+
+function watchCaption(x){const w=watchInfo(x);return '<span class="wcaption '+(w.active?'live':'')+'">'+(w.active?(w.seen?'ซีซัน '+(w.i+1)+' · ตอน '+w.e:'เริ่มซีซัน 1'):w.a.length+' ซีซัน · '+w.total+' ตอน')+'</span>'}
+
 function episodesOf(x){return +x.episodes|| (x.sn||[]).reduce((n,s)=>n+(Number(s?.e??s?.episodes??s)||0),0)}
 function kind(x){if(/anime|อนิเม/i.test(x.ty))return episodesOf(x)>1?'อนิเมะ':'หนัง';return /ซีรี|series/i.test(x.ty)?'ซีรีส์':'หนัง'}
 function confirmRating(x,n){return x.r===n||confirm('แน่ใจไหมว่าจะเปลี่ยนคะแนน “'+(x.th||x.t)+'” จาก '+(x.r||'ยังไม่ได้ให้คะแนน')+' เป็น '+(n||'ล้างคะแนน')+'?')}
@@ -1452,7 +1549,7 @@ function confirmRating(x,n){return x.r===n||confirm('แน่ใจไหมว
     const q = S.q.trim().toLowerCase();
     const f = S.filters;
     let a = D.filter(x => {
-if(S.tab==='lib'&&mode!=='ทั้งหมด'&&kind(x)!==mode)return false;      if (q) {
+if(S.tab==='lib'&&mode!=='ทั้งหมด'&&(mode==='กำลังดู'?!watching(x):kind(x)!==mode))return false;      if (q) {
         const hay = [x.t, x.th, x.c, ...countries(x.c), x.y, x.note, x.review, ...x.g, ...x.a, ...x.dr].join(' ').toLowerCase();
         if (!hay.includes(q)) return false;
       }
@@ -1497,7 +1594,7 @@ if(S.tab==='lib'&&mode!=='ทั้งหมด'&&kind(x)!==mode)return false;  
       ${u ? `<img class="poster" referrerpolicy="no-referrer" data-alt="${esc(altArt(x))}" src="${esc(u)}" alt="${esc(title)}" loading="lazy" decoding="async">` : ''}
       <div class="cv-ph"><img src="${GHOST_LOGO}" alt="" loading="lazy"><span class="ph-t">${esc(title)}</span></div>
       ${cs.length ? `<span class="fl-badge">${cs.slice(0, 2).map(c => flagSvg(c)).join('')}</span>` : ''}
-      ${x.r ? `<span class="sc">★ ${x.r}</span>` : ''}
+      ${x.r ? `<span class="sc">★ ${x.r}</span>` : ''}${watching(x)?'<span class="watchBadge">กำลังดู</span>':""}
     </div>`;
   }
   function cardHtml(x){
@@ -1507,7 +1604,7 @@ if(S.tab==='lib'&&mode!=='ทั้งหมด'&&kind(x)!==mode)return false;  
       ${coverHtml(x)}
       <div class="pc-info">
         <span class="pc-nm">${esc(title)}</span>
-        <span class="pc-mt">${x.y || '–'}${wy ? ' · ดู ' + wy : ''}</span>
+        <span class="pc-mt">${x.y || '–'}${wy ? ' · ดู ' + wy : ''}</span>${watchInfo(x)?watchCaption(x):""}
       </div>
     </button>`;
   }
@@ -1556,7 +1653,7 @@ if(S.tab==='lib'&&mode!=='ทั้งหมด'&&kind(x)!==mode)return false;  
     return `
       <div class="summary-strip">
         <div class="sum-main">
-          <span>ดูจบแล้ว</span>
+          <span>ในคลัง</span>
           <strong>${D.length.toLocaleString()}</strong>
           <span>เรื่อง จาก</span>
           <span class="c-hi">${totalCountries} ประเทศ</span>
@@ -1571,7 +1668,7 @@ if(S.tab==='lib'&&mode!=='ทั้งหมด'&&kind(x)!==mode)return false;  
       <div class="flag-shelf no-scroll" id="flagShelf">
         ${cList.map(([c, a], i) => flagCardHtml(c, a.length, i + 1, S.filters.countries.includes(c))).join('')}
       </div>
-<div class="btn-row" style="flex-wrap:wrap;margin:12px 0">${['ทั้งหมด','หนัง','อนิเมะ','ซีรีส์'].map(v=>'<button type="button" class="btn btn-sm '+(mode===v?'btn-gold':'')+'" data-mode="'+v+'">'+v+'</button>').join('')}</div>
+<div class="btn-row" style="flex-wrap:wrap;margin:12px 0">${['ทั้งหมด','หนัง','อนิเมะ','ซีรีส์','กำลังดู'].map(v=>'<button type="button" class="btn btn-sm '+(mode===v?'btn-gold':'')+'" data-mode="'+v+'">'+v+'</button>').join('')}</div>
       <div class="toolbar">
         <div class="tb-left">
           <span class="tb-cnt">${list.length.toLocaleString()} เรื่อง${(fCnt || S.q.trim()) ? ' <small>จาก ' + D.length.toLocaleString() + '</small>' : ''}</span>
@@ -1973,7 +2070,7 @@ function appendMovies(){
     const prevShelf = $('#flagShelf');
     if (prevShelf) lastShelfScroll = prevShelf.scrollLeft;
 
-    $('#hdSub').textContent = ready ? (D.length ? `ดูจบแล้ว ${D.length.toLocaleString()} เรื่อง` : 'Personal Movie Diary') : 'กำลังโหลด…';
+    $('#hdSub').textContent = ready ? (D.length ? `ดูจบแล้ว ${D.filter(x=>!watching(x)).length} · กำลังดู ${D.filter(watching).length} เรื่อง` : 'Personal Movie Diary') : 'กำลังโหลด…';
     $('#view').innerHTML = ({ lib: vLib, cat: vCat, ppl: vPpl, st: vSt })[S.tab]();
 
     document.querySelectorAll('nav.bnav button[data-t]').forEach(b => {
@@ -2052,7 +2149,7 @@ window.scrollTo(0,currentY);
           </div>
         </div>
       </div>
-
+${watchHTML(x)}
       <div class="rate-row" aria-label="ให้คะแนน">
         ${[1,2,3,4,5,6,7,8,9,10].map(n => `<button type="button" data-rate="${n}" aria-pressed="${x.r === n}">${n}</button>`).join('')}
       </div>
@@ -2178,7 +2275,7 @@ window.scrollTo(0,currentY);
           <label class="fl">ปีที่ออกฉาย<input name="y" type="number" inputmode="numeric" value="${x.y || ''}" placeholder="2019"></label>
           <label class="fl">ประเทศ (คั่นด้วย ,)<input name="c" value="${esc(x.c)}" placeholder="เกาหลีใต้"></label>
         </div>
-        <label class="fl">หมวดหนัง (คั่นด้วย ,)<input name="g" value="${esc(x.g.join(', '))}" placeholder="ดราม่า, ระทึกขวัญ"></label><div class="f-two"><label class="fl">ประเภท<select name="ty">${Array.from(new Set([x.ty,'หนัง','อนิเมะ','ซีรีส์'])).map(v=>'<option>'+esc(v)+'</option>').join('')}</select></label><label class="fl">จำนวนตอนรวม<input name="episodes" type="number" min="1" value="${episodesOf(x)||''}"></label></div>
+        <label class="fl">หมวดหนัง (คั่นด้วย ,)<input name="g" value="${esc(x.g.join(', '))}" placeholder="ดราม่า, ระทึกขวัญ"></label><div class="f-two"><label class="fl">ประเภท<select name="ty">${Array.from(new Set([x.ty,'หนัง','อนิเมะ','ซีรีส์'])).map(v=>'<option>'+esc(v)+'</option>').join('')}</select></label><label class="fl">จำนวนตอนรวม<input name="episodes" ${x.sn?.length?"readonly":""} type="number" min="1" value="${episodesOf(x)||''}"></label></div>
         <label class="fl">รูปโปสเตอร์<input type="file" accept="image/*" id="fPoster" style="padding:7px"></label>
       </div>
 
@@ -2214,7 +2311,7 @@ window.scrollTo(0,currentY);
     pendingPhoto = null;
     const x = norm('', { date: today() });
     openSheet(`
-      <div class="sh-hd"><h2>เพิ่มหนังที่ดูจบแล้ว</h2></div>
+      <div class="sh-hd"><h2>เพิ่มเข้าคลัง</h2></div>
       ${sample ? `<div class="ai-box">
         <h3>ให้ AI ช่วยกรอกข้อมูล</h3>
         <p>พิมพ์ชื่อเรื่องและคะแนน แล้วกดค้นหาข้อมูล</p>
@@ -2627,6 +2724,7 @@ async function apiTM(body){
 }
 function tmPlan(x,m,replace){
  const patch={},photos=[]
+ if(serial(x)&&!x.sn.length&&m.counts?.length&&(!x.episodes||x.episodes===epSum(m.counts))){patch.seasons=buildSeasons(x,m.counts,epSum(m.counts));patch.total_episodes=epSum(m.counts)}
  const pic=tmImage(m.poster)
  if(pic&&(!x.img||replace)&&pic!==x.img)patch.poster_url=pic
  if(!x.backdrop&&tmImage(m.backdrop,'w780'))patch.backdrop_url=tmImage(m.backdrop,'w780')
@@ -2704,7 +2802,7 @@ async function batchTM(list,probe=false){
 }
 function autoTM(){
  if(!authorized||blocked||running||document.hidden||openSheetState)return
- const list=D.filter(x=>!attempted.has(x.id)&&(!x.img||(!x.tmdb&&Date.now()-x.at<7*86400000)))
+ const list=D.filter(x=>!attempted.has(x.id)&&(serial(x)&&!x.sn.length||!x.img||(!x.tmdb&&Date.now()-x.at<7*86400000)))
  if(list.length)batchTM(list.slice(0,8))
 }
 function tmHome(){
