@@ -786,7 +786,7 @@ nav.bnav{
   </div>
 </header>
 
-<main id="view"></main>
+<section style="margin:12px;padding:14px;background:#22252b;color:white;border-radius:15px;text-align:center"><button class="btn btn-gold" id="makeCopy">สำรองข้อมูลเครื่องนี้</button><p id="copyInfo" role="status" style="font-size:14px">รอจนโหลดรายการครบ แล้วกดสำรอง</p><button class="btn" id="shareCopy" hidden>แชร์เพื่อบันทึกในแอปไฟล์</button> <a style="color:#ffc266" id="downloadCopy" hidden>ดาวน์โหลดไฟล์ JSON</a></section><main id="view"></main>
 
 <nav class="bnav" role="tablist" aria-label="เมนูหลัก">
   <div class="bnav-in">
@@ -991,6 +991,39 @@ nav.bnav{
     return baseData || {};
   }
 
+  (function attach(){
+ const make=document.getElementById('makeCopy'),info=document.getElementById('copyInfo'),share=document.getElementById('shareCopy'),link=document.getElementById('downloadCopy')
+ let file
+ function readStore(db,store){
+ return new Promise((resolve,reject)=>{
+ const tx=db.transaction(store,'readonly'),out=Object.create(null),req=tx.objectStore(store).openCursor()
+ req.onsuccess=()=>{const c=req.result;if(c){out[c.key]=c.value;c.continue()}}
+ tx.oncomplete=()=>resolve(out);tx.onabort=tx.onerror=()=>reject(Error('อ่านข้อมูลในเครื่องไม่สำเร็จ'))
+ })
+ }
+ make.onclick=async()=>{
+ make.disabled=true;link.hidden=share.hidden=true;info.textContent='กำลังตรวจข้อมูล…'
+ try{
+ const db=await openIDB();if(!db)throw Error('เปิดข้อมูลในเครื่องไม่ได้')
+ const [patches,cache]=await Promise.all([readStore(db,PATCH_STORE),readStore(db,CACHE_STORE)])
+ const titles=Object.assign(Object.create(null),cache.titles||{},cache.titles_sheet||{},patches.titles?.set||{})
+ for(const k of Object.keys(patches.titles?.del||{}))delete titles[k]
+ const people=Object.assign(Object.create(null),cache.people||{},patches.people?.set||{})
+ for(const k of Object.keys(patches.people?.del||{}))delete people[k]
+ const settings={};for(const k of Object.keys(localStorage))if(/^ml_|^klang_nang/.test(k))settings[k]=localStorage.getItem(k)
+ const stamp=new Date().toISOString()
+ const json=JSON.stringify({format:'movie-log-device-v1',created:stamp,titles,people,patches,cache,settings})
+ const count=Object.keys(JSON.parse(json).titles).length
+ if(!count&&!Object.keys(patches).length&&!Object.keys(cache).length)throw Error('ไม่พบข้อมูล กรุณาเปิดจากไอคอนเดิมแล้วรอให้คลังโหลดเสร็จ')
+ file=new File([json],'MovieBackup-'+stamp.replace(/[:.]/g,'-')+'.json',{type:'application/json'})
+ if(link.href)URL.revokeObjectURL(link.href)
+ link.href=URL.createObjectURL(file);link.download=file.name;link.hidden=false
+ share.hidden=!(navigator.share&&navigator.canShare?.({files:[file]}))
+ info.textContent='พบ '+count+' เรื่อง · ให้คะแนนแล้ว '+Object.values(titles).filter(x=>+x.r>0).length+' เรื่อง · '+(file.size/1048576).toFixed(2)+' MB ตรวจยอดให้ตรงกับคลังแล้วเลือกบันทึกด้านล่าง'
+ }catch(e){info.textContent='ยังไม่ได้บันทึก — '+e.message}finally{make.disabled=false}
+ }
+ share.onclick=async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')info.textContent='กรุณาใช้ลิงก์ดาวน์โหลด JSON แทน'}}
+})();
   const cols = {};
   function getCol(name){
     if (cols[name]) return cols[name];
